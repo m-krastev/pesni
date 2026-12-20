@@ -25,7 +25,7 @@ export const BOOKS = [
         songs: 'books/rozhdestvo',
         docs: 'docs-rozhdestvo',
         route: 'pesni-rozhdestvo',
-        intro: 'Рождествени песни: по-новите (1-14) и тези от Песнарката (313-594).',
+        intro: 'Рождествени песни: по-новите (1-15) и тези от Песнарката (313-594).',
     },
     {
         id: 'pesnarka',

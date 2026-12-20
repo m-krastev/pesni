@@ -38,3 +38,6 @@ archive
 /src/data/new/
 /static/*/pdf/
 /static/*/chords/
+
+# Secrets (Planning Center token)
+.env

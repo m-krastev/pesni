@@ -3,7 +3,7 @@
 Updated 2026-11-01. Sources tried: chord PDFs in `static/chords`, spodelenohvalenie.com,
 the "Света Троица" songbook (2016), and web searches for the originals. A `?` marks an unconfirmed guess at the original.
 
-## No chords yet (40)
+## No chords yet (45)
 
 - [ ] 29. ТАМ, КЪДЕТО БОЖИЙ ДУХ Е: не е "Where the Spirit of the Lord Is" (Tomlin); оригиналът не е известен
 - [ ] 35. АЗ ЩЕ ВЛЯЗА В ПОРТИТЕ ТИ: "He Has Made Me Glad / I Will Enter His Gates"?
@@ -45,3 +45,8 @@ the "Света Троица" songbook (2016), and web searches for the original
 - [ ] 224. ГОСПОДИ, ВСЕМОГЪЩ СИ
 - [ ] 228. ЛЮБОВТА НА БОГА ЧАКА
 - [ ] 229. ДНЕС ПЕЯ ИЗПОВЕД
+- [ ] 240. ОБИЧАМ ТЕ ИСУСЕ
+- [ ] 242. ЗАВИНАГИ ПРОСЛАВЕН: "Forever" (Kari Jobe)
+- [ ] 243. ГРОБЪТ СТАВА ГРАДИНА: "Graves Into Gardens" (Elevation Worship)
+- [ ] 244. ИМЕТО ИСУС АЗ ИЗГОВАРЯМ: "I Speak Jesus" (Charity Gayle)
+- [ ] 247. КОЙТО ЖИВЕЕ ПОД ПОКРИВА
