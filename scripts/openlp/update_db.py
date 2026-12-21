@@ -4,7 +4,8 @@
     node scripts/openlp/dump_site.mjs > site.json
     python3 scripts/openlp/update_db.py IN.sqlite OUT.sqlite --site site.json --report REPORT.md \
         [--import SONG.xml ...] [--entry SONG_ID=N ...] [--hymn SONG_ID=N ...] [--retitle SONG_ID=TITLE ...]
-        [--remove SONG_ID ...] [--english] [--no-chords] [--no-songbook] [--no-rename]
+        [--remove SONG_ID ...] [--english] [--themes DIR] [--rename-theme OLD=NEW ...] [--theme SONG_ID=THEME ...]
+        [--no-chords] [--no-songbook] [--no-rename]
 
 IN is never written. OUT is a copy of IN with:
 
@@ -20,6 +21,8 @@ IN is never written. OUT is a copy of IN with:
   english    (--english) Bulgarian/English songs ("en_..." or "..._en"): titled "en_" + the title of the Bulgarian
              song with the same Песни number, English lines in yellow ({y}...{/y}), and an "Английски текст"
              songbook entry with the Песни number; songs without English lose that songbook.
+  themes     --rename-theme OLD=NEW: songs with theme OLD get NEW (rename the folder with rename_themes.py and give
+             that folder as --themes); --theme SONG_ID=THEME: this song gets THEME. Both must be in --themes.
 
 Every change is checked (see verify()) before OUT is kept, and listed in REPORT.
 """
@@ -349,6 +352,9 @@ def main():
                     help='SONG_ID=N: give this OpenLP song the Песнарка number N (when its title is not the number)')
     ap.add_argument('--english', action='store_true', help='tidy the Bulgarian/English songs (see above)')
     ap.add_argument('--themes', help="OpenLP's themes folder, to give imported songs a theme the way the church does")
+    ap.add_argument('--rename-theme', dest='rename_themes', nargs='*', default=[],
+                    help='OLD=NEW: songs with theme OLD get theme NEW (after rename_themes.py)')
+    ap.add_argument('--theme', dest='song_themes', nargs='*', default=[], help='SONG_ID=THEME: give this song THEME')
     ap.add_argument('--retitle', nargs='*', default=[], help='SONG_ID=TITLE: give this song a new title')
     ap.add_argument('--remove', nargs='*', default=[], type=int,
                     help='SONG_ID: remove this song (a duplicate); its row and links are saved next to the report')
@@ -363,7 +369,7 @@ def main():
     con.row_factory = sqlite3.Row
     before = {r['id']: dict(r) for r in con.execute('select * from songs')}
     report = {'chords': [], 'skipped': [], 'imported': [], 'songbook': [], 'renamed': [], 'retitled': [], 'removed': [],
-              'pesnarka': [], 'english': [], 'yellow': [], 'notes': []}
+              'pesnarka': [], 'english': [], 'yellow': [], 'themes': [], 'notes': []}
 
     site = [SiteSong(d) for d in json.load(open(a.site, encoding='utf-8'))]
     by_book = {}
@@ -551,6 +557,26 @@ def main():
     if a.english:
         english_songs(con, report)
 
+    # 7. Themes.
+    if a.rename_themes or a.song_themes:
+        have = set(themes) | {t for t in (os.listdir(a.themes) if a.themes else []) if t.startswith('zzz')}
+        for item in a.rename_themes:
+            old, new = item.split('=', 1)
+            if new not in have:
+                sys.exit(f'--rename-theme: no theme "{new}" in --themes')
+            for r in con.execute('select id, title from songs where theme_name=? order by id', (old,)).fetchall():
+                con.execute('update songs set theme_name=?, last_modified=? where id=?', (new, now(), r['id']))
+                report['themes'].append(f'{r["id"]} "{r["title"]}": {old} -> {new}')
+        for item in a.song_themes:
+            sid, new = item.split('=', 1)
+            if new not in have:
+                sys.exit(f'--theme: no theme "{new}" in --themes')
+            r = con.execute('select title, theme_name from songs where id=?', (int(sid),)).fetchone()
+            assert r is not None, sid
+            con.execute('update songs set theme_name=?, last_modified=? where id=?', (new, now(), int(sid)))
+            report['themes'] = [x for x in report['themes'] if not x.startswith(f'{sid} ')]
+            report['themes'].append(f'{sid} "{r["title"]}": {before[int(sid)]["theme_name"]} -> {new}')
+
     con.commit()
     problems = verify(con, before, report)
     con.close()
@@ -572,6 +598,7 @@ def verify(con, before, report):
     renamed = {int(x.split()[0]) for x in report['renamed'] + report['retitled']}
     yellowed = {int(x.split()[0]) for x in report['yellow']}
     removed = {int(x.split()[0]) for x in report['removed']}
+    themed = {int(x.split()[0]) for x in report['themes']}
     for sid, old in before.items():
         new = after.get(sid)
         if sid in removed:
@@ -596,7 +623,7 @@ def verify(con, before, report):
             if olpdb.strip_chords(n) != olpdb.strip_chords(o):
                 problems.append(f'{sid}: text changed beyond chords')
         for col in ('verse_order', 'theme_name', 'copyright', 'comments', 'ccli_number', 'search_lyrics', 'create_date', 'temporary'):
-            if old[col] != new[col]:
+            if old[col] != new[col] and not (col == 'theme_name' and sid in themed):
                 problems.append(f'{sid}: {col} changed')
         if sid not in renamed:
             for col in ('title', 'alternate_title', 'search_title'):
@@ -615,7 +642,7 @@ def write_report(path, r, problems):
         for key, head in (('chords', 'Chords added'), ('imported', 'Imported'), ('songbook', 'Песни songbook entries'),
                           ('renamed', 'Renamed to the Песнарка number'), ('pesnarka', 'Песнарка songbook entries'),
                           ('retitled', 'Retitled'), ('english', 'Английски текст songbook'),
-                          ('yellow', 'English lines put in yellow'),
+                          ('yellow', 'English lines put in yellow'), ('themes', 'Themes'),
                           ('removed', 'Removed (saved in the -removed.json next to this report)'), ('skipped', 'Verses without chords (check by hand)'),
                           ('notes', 'Notes')):
             f.write(f'## {head} ({len(r[key])})\n\n' + ''.join(f'- {x}\n' for x in r[key]) + '\n')
