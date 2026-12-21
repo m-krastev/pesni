@@ -97,6 +97,9 @@ in `outputs/2026-12-20_unnumbered-songs/`, exported with `scripts/openlp/export_
 
 ## Smaller
 
+- [x] Christmas themes (2026-12-20): the nine Christmas backgrounds with random names (Atlas Smote, Brest Syria, Tour Mask…)
+      are `zzzChristmas-…` (`scripts/openlp/rename_themes.py`, `update_db.py --rename-theme/--theme`); only Christmas
+      songs use them, the ten other songs that had them are on landscapes.
 - [x] The 35 songs that are in OpenLP twice (Bulgarian, and Bulgarian/English `en_`) stay as two songs (tidied, see above).
 - [x] Planning Center chord charts (2026-12-20, `scripts/planningcenter/sync_pco.py`): 212 songs got the site's chart;
       where there was no key, the first chord was used (Planning Center needs one). Plan and result in
