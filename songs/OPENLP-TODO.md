@@ -46,6 +46,16 @@ and the remote's chords view; "Display chords in the main view" is off, so the p
       (the en_173 and en_71 versions kept).
 - [x] 241 ЗА ЛЮБОВТА ТИ, 246 НО САМО ЧРЕЗ ИСУС, 249 НАСИТИ МЕ: numbers taken back (never numbered in Planning Center,
       not remembered); kept unnumbered in OpenLP, ChordPro in `outputs/2026-12-20_unnumbered-songs/`. 241, 246, 249 are free.
+- [x] 2026-12-23, numbers from the church list (next free: 266), on the site, in OpenLP and in Planning Center:
+      241 ЕМАНУИЛ (OpenLP 173, was titled "224-emanuel"), 246 НЯМА НИКОЙ КАТО ТЕБ (161, was "214-niama-nikoi-kato-teb"),
+      249 КАПИТАН Е НА ВОЙСКАТА (399), 252 ЧЕСТИТ РОЖДЕН ДЕН (455, the birthday one; not 424 ЧЕСТИТ РОЖДЕН ДЕН НА ТЕБ),
+      253 ИСУСЕ, ЩЕ ТЕ ОБИЧАМ (454), 254 АЛЕЛУЯ (387), 255 БОГ НА АВРААМ (465), 256 ЗА ЛЮБОВТА ТИ (476),
+      257 МОЙ ГОСПОД, СПАСИТЕЛ (434), 258 ПЪТ ПРАВИШ (410), 259 СЛАВА НА ТВОРЕЦА (419), 260 ТВОЯТ МОЩЕН ГЛАС (432),
+      261 ТИ СИ КАНАРА (435), 262 ЯХВЕ, РАФА, ЕЛОХИМ (468), 263 ДОСТОЕН (489), 264 НИЩО ДРУГО (486),
+      265 ПРЕБЪДВАЙ В МЕН (490). OpenLP 423 ТОЛКОВА ВЕЛИК СИ ТИ removed (the same song as 261). Only 263-265 have
+      chords. НО САМО ЧРЕЗ ИСУС and НАСИТИ МЕ stay unnumbered. Planning Center: 13 created, 4 renamed
+      (`outputs/2026-12-23_pco-new-numbers/`). He also removed 18 songs "not sung" in his own copy: list not seen yet.
+- [ ] Planning Center has an empty-titled "250. " (song 30693164, from 2026-08-25) next to 250. ЙЕШУА.
 - [x] 239 stays ВЪЗКАЧИ СЕ НА ПРЕСТОЛА (it is 239 in the paper files). Planning Center's "239. САМО ТИ ДОСТОЕН СИ"
       was renamed "251. САМО ТИ ДОСТОЕН СИ" (song 30693204, with the site's chord chart) and "239. ВЪЗКАЧИ СЕ НА
       ПРЕСТОЛА" was created (song 31375953, chart from the site, key F#m) on 2026-12-20.

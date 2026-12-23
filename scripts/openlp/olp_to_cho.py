@@ -50,11 +50,15 @@ def main():
         'select title, alternate_title, lyrics, verse_order from songs where id=?', (a.song_id,)).fetchone()
     root = ET.fromstring(lyrics.encode())
     verses = [(v.get('type', 'v').lower()[:1], v.get('label', '1'), v.text or '') for v in root.iter('verse')]
+    # Two verses with the same label (OpenLP shows both, one slide each) become one section with a stanza break.
+    byid = {}
+    for t, n, txt in verses:
+        vid = f'{t}{n}'
+        byid[vid] = (t, n, byid[vid][2] + '\n\n' + txt) if vid in byid else (t, n, txt)
     counts = {}
-    for t, _, _ in verses:
+    for t, _, _ in byid.values():
         counts[t] = counts.get(t, 0) + 1
-    byid = {f'{t}{n}': (t, n, txt) for t, n, txt in verses}
-    seq = (order or '').split() or [f'{t}{n}' for t, n, _ in verses]
+    seq = (order or '').split() or list(byid)
     title = a.title or title
     print(f'# Текст: OpenLP (песен {a.song_id}, "{title}"); акорди няма')
     print(f'{{title: {title}}}')
