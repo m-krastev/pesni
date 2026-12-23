@@ -23,7 +23,9 @@ and the remote's chords view; "Display chords in the main view" is off, so the p
       order, themes and creation dates unchanged. OpenLP on the Mac opens it without errors (rendering not checked: no screen access).
 - [ ] Hand-over on the church PC (README.md): close OpenLP, check the old songs.sqlite is unchanged since data.zip
       (sha256 c9200366...), keep it as songs.sqlite.2026-12-20.bak, copy the new one in, look at a few songs.
-- [ ] Re-run after site chord changes: songs that already have chords in OpenLP are left alone.
+- [ ] Re-run after site chord changes from the church original (data.zip), not on the last build: songs that already
+      have chords are left alone, including the ones filled by the last build. Done 2026-12-23 for the chords from the
+      handwritten scans (56 songs got more chords; command in `outputs/2026-12-20_openlp-update/README.md`).
 
 ## Numbering
 
