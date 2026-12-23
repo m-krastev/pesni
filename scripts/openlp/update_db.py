@@ -11,8 +11,10 @@ IN is never written. OUT is a copy of IN with:
 
   chords     Chords from the site (Песни, Рождество, Песнарка; not Нови) put into OpenLP's own text, before the
              same letter as on the site. A verse gets chords only if its letters (case, punctuation, digits and line
-             breaks aside) appear in the matched site song exactly; otherwise single lines of 12+ letters whose every
-             occurrence there has the same chords. Everything else is listed in the report. Songs that already have chords are
+             breaks aside) appear in the matched site song exactly; otherwise if they differ by a few letters (fuzzy_chords);
+             otherwise if 3/4 of its words match a stretch of the site song, word by word (word_chords: В/ВЪВ, МОЯ/МОЯТ,
+             a changed word; guesses are in the report); otherwise single lines of 12+ letters whose
+             every occurrence there has the same chords. Everything else is listed in the report. Songs that already have chords are
              left alone. Only "[X]" is ever inserted: with the chords taken out, every verse is the original.
   import     New songs from OpenLyrics files (scripts/openlp/export_song.mjs), skipped if the title exists.
   songbook   A "Песни" songbook entry with the song's Песни number, for songs matched to a Песни song.
@@ -67,6 +69,7 @@ class SiteSong:
         self.letters = []   # normalised letters of all lyric lines, in file order
         self.chords = []    # (kind, letter index, extra, chord): 'before' letter i (extra = non-letters before it
         #                     at a line start), or 'after' letter i (extra = the non-letters between it and the chord)
+        self.words = []     # (first letter, end letter, starts a line) of every run of letters
         plain = []
         for sec in d['sections']:
             if sec.get('repeat'):
@@ -84,11 +87,16 @@ class SiteSong:
                 plain.append(text)
                 start = len(self.letters)
                 before = []
+                prev = False
                 for c in text:
                     before.append(len(self.letters))
                     n = norm(c)
                     if n:
+                        if not prev:
+                            self.words.append([len(self.letters), None, len(self.letters) == start])
                         self.letters.append(n)
+                        self.words[-1][1] = len(self.letters)
+                    prev = bool(n)
                 before.append(len(self.letters))
                 for p, chord in marks:
                     li = before[p]
@@ -191,6 +199,96 @@ def fuzzy_chords(verse, site, min_ratio=0.9, min_run=4):
     return out or None
 
 
+def verse_words(text, pos):
+    """(first letter, end letter) of every word of an OpenLP verse, in letter indexes (see letter_positions)."""
+    out = []
+    for j, p in enumerate(pos):
+        if j and not TOKEN.sub('', text[pos[j - 1] + 1:p]):
+            out[-1][1] = j + 1
+        else:
+            out.append([j, j + 1])
+    return out
+
+
+def word_chords(verse, vwords, site, min_ratio=0.75):
+    """Chords for a verse whose words differ from the site's in places (В/ВЪВ, МОЯ/МОЯТ, a changed word): the words
+    are aligned (3/4 of the verse's words must match the site's, 3/5 in runs of 2+), a chord on an equal word keeps its
+    letter, a chord on a changed word goes to the same letter if the two words share it, else, when as many words
+    were replaced as took their place, to the start of the word in its place (a chord inside it: the same letter or
+    its last; listed as a guess). If a chord has no place (the site has words OpenLP has not, or a line written once
+    with "/2"), nothing is returned. Returns (chords, ratio, notes) or None."""
+    V = [verse[s:e] for s, e in vwords]
+    W = [site.stream[s:e] for s, e, _ in site.words]
+    if len(V) < 3:
+        return None
+    best = None
+    for st, (_, _, line_start) in enumerate(site.words):
+        if not line_start:
+            continue
+        win = W[st:st + int(len(V) * 1.4) + 3]
+        sm = difflib.SequenceMatcher(None, win, V, autojunk=False)
+        mb = sm.get_matching_blocks()
+        same, runs = sum(b.size for b in mb), sum(b.size for b in mb if b.size >= 2)
+        if same >= min_ratio * len(V) and runs >= 0.6 * len(V) and (best is None or (same, sm.ratio()) > best[:2]):
+            best = (same, sm.ratio(), st, sm)
+    if best is None:
+        return None
+    _, ratio, st, sm = best
+    ops = sm.get_opcodes()
+    blocks = [b for b in sm.get_matching_blocks() if b.size]
+    a_lo, a_hi = blocks[0].a, blocks[-1].a + blocks[-1].size   # site words that face the verse
+
+    def alike(a1, a2, b1, b2):
+        x, y = ''.join(W[st + a1:st + a2]), ''.join(V[b1:b2])
+        return difflib.SequenceMatcher(None, x, y, autojunk=False).ratio() >= 0.6
+
+    # A changed first or last word of the verse (ДЕНЯ → ДЕНЯТ) faces as many site words as it has, if they look alike.
+    for n, (op, a1, a2, b1, b2) in enumerate(ops):
+        k = b2 - b1
+        if op == 'replace' and a1 == a_hi and b2 == len(V) and alike(a1, a1 + k, b1, b2):
+            ops[n], a_hi = (op, a1, a1 + k, b1, b2), a1 + k
+        elif op == 'replace' and a2 == a_lo and b1 == 0 and a2 - k >= 0 and alike(a2 - k, a2, b1, b2):
+            ops[n], a_lo = (op, a2 - k, a2, b1, b2), a2 - k
+    word_of = {}
+    for wi in range(a_lo, a_hi):
+        s, e, _ = site.words[st + wi]
+        for li in range(s, e):
+            word_of[li] = wi
+    out = []
+    notes = ['site → OpenLP: ' + ' / '.join(
+        f'{" ".join(W[st + a1:st + a2]) or "-"} → {" ".join(V[b1:b2]) or "-"}' for op, a1, a2, b1, b2 in ops
+        if (op == 'insert' and a_lo <= a1 <= a_hi) or (op != 'equal' and a1 < a_hi and a2 > a_lo))]
+    for kind, li, extra, chord in site.chords:
+        wi = word_of.get(li)
+        if wi is None:
+            continue
+        op, a1, a2, b1, b2 = next(o for o in ops if o[1] <= wi < o[2])
+        s0 = site.words[st + wi][0]
+        if op == 'equal':
+            out.append((kind, vwords[b1 + wi - a1][0] + li - s0, extra, chord))
+            continue
+        said = ' '.join(W[st + a1:st + a2]) + ' → ' + (' '.join(V[b1:b2]) or '(nothing)')
+        if op == 'delete':
+            return None
+        # replace: align the letters of the two stretches.
+        sl = [i for w in range(a1, a2) for i in range(*site.words[st + w][:2])]
+        vl = [j for w in range(b1, b2) for j in range(*vwords[w])]
+        lsm = difflib.SequenceMatcher(None, [site.stream[i] for i in sl], [verse[j] for j in vl], autojunk=False)
+        to_v = {sl[b.a + k]: vl[b.b + k] for b in lsm.get_matching_blocks() for k in range(b.size)}
+        if li == s0 and a2 - a1 == b2 - b1:
+            j = vwords[b1 + wi - a1][0]   # a chord at the start of a word: the start of the word in its place
+        elif li in to_v:
+            j = to_v[li]
+        elif a2 - a1 == b2 - b1:
+            vs, ve = vwords[b1 + wi - a1]
+            j = min(vs + li - s0, ve - 1)
+            notes.append(f'[{chord}] placed by guess: {said}')
+        else:
+            return None
+        out.append((kind, j, extra, chord))
+    return (out, ratio, notes) if out else None
+
+
 def chord_verse(text, candidates, title_keys):
     """Chords for one OpenLP verse from the candidate site songs. Returns (new_text, how, site) or (None, reason, None)."""
     pos = letter_positions(text)
@@ -213,6 +311,12 @@ def chord_verse(text, candidates, title_keys):
         chords = fuzzy_chords(verse, site)
         if chords:
             return place(text, pos, chords), 'fuzzy', site
+    # Word by word (some words differ).
+    vwords = verse_words(text, pos)
+    found = [(r, site) for site in candidates for r in [word_chords(verse, vwords, site)] if r]
+    if found:
+        (chords, ratio, notes), site = max(found, key=lambda x: (x[0][1], len(x[0][0])))
+        return place(text, pos, chords), ('words', notes), site
     # Line by line: lines whose every occurrence in a candidate has the same chords.
     new_chords, used, line_start = [], None, 0
     raw_lines = text.split('\n')
@@ -425,6 +529,9 @@ def main():
                         report['notes'].append(f'{sid} {row["title"]} {vtype}{label}: chords on single lines only')
                     elif how == 'fuzzy':
                         report['notes'].append(f'{sid} {row["title"]} {vtype}{label}: text differs a little from {s.file}; check')
+                    elif how[0] == 'words':
+                        report['notes'].append(f'{sid} {row["title"]} {vtype}{label}: words differ from {s.file}, chords'
+                                               ' placed word by word' + ''.join(f'; {n}' for n in how[1]))
                     new.append((vtype, label, out))
             if done:
                 con.execute('update songs set lyrics=?, last_modified=? where id=?',

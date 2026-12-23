@@ -25,7 +25,11 @@ and the remote's chords view; "Display chords in the main view" is off, so the p
       (sha256 c9200366...), keep it as songs.sqlite.2026-12-20.bak, copy the new one in, look at a few songs.
 - [ ] Re-run after site chord changes from the church original (data.zip), not on the last build: songs that already
       have chords are left alone, including the ones filled by the last build. Done 2026-12-23 for the chords from the
-      handwritten scans (56 songs got more chords; command in `outputs/2026-12-20_openlp-update/README.md`).
+      handwritten scans (56 songs got more chords; command in `outputs/2026-12-20_openlp-update/README.md`), and again
+      with chords placed word by word where OpenLP's words differ a little (75 songs, +459 chords).
+- [ ] Suggestion, not applied: the handwritten sheets often have ВЪВ/СЪС where OpenLP has В/С. OpenLP follows the
+      standard rule (ВЪВ before В/Ф, СЪС before С/З) everywhere; the sheets' long forms elsewhere only fit the rhythm,
+      so OpenLP's text is left as it is. List: `outputs/2026-12-23_scan-vs-openlp/vav-sas-suggestion.md`.
 
 ## Numbering
 
