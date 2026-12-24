@@ -5,7 +5,7 @@
     python3 scripts/openlp/update_db.py IN.sqlite OUT.sqlite --site site.json --report REPORT.md \
         [--import SONG.xml ...] [--entry SONG_ID=N ...] [--hymn SONG_ID=N ...] [--retitle SONG_ID=TITLE ...]
         [--remove SONG_ID ...] [--english] [--themes DIR] [--rename-theme OLD=NEW ...] [--theme SONG_ID=THEME ...]
-        [--no-chords] [--no-songbook] [--no-rename]
+        [--prepositions] [--no-chords] [--no-songbook] [--no-rename]
 
 IN is never written. OUT is a copy of IN with:
 
@@ -23,6 +23,8 @@ IN is never written. OUT is a copy of IN with:
   english    (--english) Bulgarian/English songs ("en_..." or "..._en"): titled "en_" + the title of the Bulgarian
              song with the same Песни number, English lines in yellow ({y}...{/y}), and an "Английски текст"
              songbook entry with the Песни number; songs without English lose that songbook.
+  prepositions (--prepositions) Песни 1-240: OpenLP's В/С become ВЪВ/СЪС where the site (the handwritten sheets,
+             what is sung) has the long form, and the other way round; done before the chords. Only these words change.
   themes     --rename-theme OLD=NEW: songs with theme OLD get NEW (rename the folder with rename_themes.py and give
              that folder as --themes); --theme SONG_ID=THEME: this song gets THEME. Both must be in --themes.
 
@@ -210,13 +212,10 @@ def verse_words(text, pos):
     return out
 
 
-def word_chords(verse, vwords, site, min_ratio=0.75):
-    """Chords for a verse whose words differ from the site's in places (В/ВЪВ, МОЯ/МОЯТ, a changed word): the words
-    are aligned (3/4 of the verse's words must match the site's, 3/5 in runs of 2+), a chord on an equal word keeps its
-    letter, a chord on a changed word goes to the same letter if the two words share it, else, when as many words
-    were replaced as took their place, to the start of the word in its place (a chord inside it: the same letter or
-    its last; listed as a guess). If a chord has no place (the site has words OpenLP has not, or a line written once
-    with "/2"), nothing is returned. Returns (chords, ratio, notes) or None."""
+def align_words(verse, vwords, site, min_ratio=0.75):
+    """The stretch of the site song whose words face an OpenLP verse's: 3/4 of the verse's words must match, 3/5 in runs
+    of 2+. Returns (V, W, st, ops, a_lo, a_hi, ratio): the verse's and the site's words, the site word the window starts
+    at, difflib opcodes (site window -> verse), and the window words that face the verse; or None."""
     V = [verse[s:e] for s, e in vwords]
     W = [site.stream[s:e] for s, e, _ in site.words]
     if len(V) < 3:
@@ -249,6 +248,20 @@ def word_chords(verse, vwords, site, min_ratio=0.75):
             ops[n], a_hi = (op, a1, a1 + k, b1, b2), a1 + k
         elif op == 'replace' and a2 == a_lo and b1 == 0 and a2 - k >= 0 and alike(a2 - k, a2, b1, b2):
             ops[n], a_lo = (op, a2 - k, a2, b1, b2), a2 - k
+    return V, W, st, ops, a_lo, a_hi, ratio
+
+
+def word_chords(verse, vwords, site, min_ratio=0.75):
+    """Chords for a verse whose words differ from the site's in places (В/ВЪВ, МОЯ/МОЯТ, a changed word): the words
+    are aligned (3/4 of the verse's words must match the site's, 3/5 in runs of 2+), a chord on an equal word keeps its
+    letter, a chord on a changed word goes to the same letter if the two words share it, else, when as many words
+    were replaced as took their place, to the start of the word in its place (a chord inside it: the same letter or
+    its last; listed as a guess). If a chord has no place (the site has words OpenLP has not, or a line written once
+    with "/2"), nothing is returned. Returns (chords, ratio, notes) or None."""
+    found = align_words(verse, vwords, site, min_ratio)
+    if found is None:
+        return None
+    V, W, st, ops, a_lo, a_hi, ratio = found
     word_of = {}
     for wi in range(a_lo, a_hi):
         s, e, _ = site.words[st + wi]
@@ -287,6 +300,83 @@ def word_chords(verse, vwords, site, min_ratio=0.75):
             return None
         out.append((kind, j, extra, chord))
     return (out, ratio, notes) if out else None
+
+
+PREPOSITIONS = {('ВЪВ', 'В'), ('В', 'ВЪВ'), ('СЪС', 'С'), ('С', 'СЪС')}
+
+
+def prepositions(text, site):
+    """OpenLP's В/С made ВЪВ/СЪС where the site song (the handwritten sheets) has the long form, and the other way
+    round: what is sung. Returns (new_text, [(old, new, next word)]) or (text, [])."""
+    pos = letter_positions(text)
+    verse = ''.join(norm(text[p]) for p in pos)
+    vwords = verse_words(text, pos)
+    found = align_words(verse, vwords, site)
+    if found is None:
+        return line_prepositions(text, pos, verse, vwords, site)
+    V, W, st, ops, a_lo, a_hi, _ = found
+    edits = []
+    for op, a1, a2, b1, b2 in ops:
+        if op != 'replace' or a2 - a1 != 1 or b2 - b1 != 1 or a1 < a_lo or a2 > a_hi:
+            continue  # only where the preposition is the one word that differs (not ДАЛЕЧЕ В / ДАЛЕЧ ВЪВ)
+        for k in range(1):
+            sw, vw = W[st + a1 + k], V[b1 + k]
+            if (sw, vw) not in PREPOSITIONS:
+                continue
+            s, e = vwords[b1 + k]
+            p0, p1 = pos[s], pos[e - 1] + 1
+            old = text[p0:p1]
+            if any(c in old for c in '[]{}'):
+                continue
+            new = case_like(text, p0, p1, sw)
+            nxt = V[b1 + k + 1] if b1 + k + 1 < len(V) else ''
+            edits.append((p0, p1, new, old, nxt))
+    return apply_edits(text, edits)
+
+
+def apply_edits(text, edits):
+    out = text
+    for p0, p1, new, _, _ in sorted(edits, reverse=True):
+        out = out[:p0] + new + out[p1:]
+    return out, [(old, new, nxt) for _, _, new, old, nxt in edits]
+
+
+def case_like(text, p0, p1, sw):
+    old = text[p0:p1]
+    ls, le = text.rfind('\n', 0, p0) + 1, text.find('\n', p1)
+    line = text[ls:p0] + text[p1:le if le >= 0 else len(text)]
+    if not any(c.islower() for c in TOKEN.sub('', line)) and (line.strip() or old.isupper()):
+        return sw   # a line in capitals
+    return sw.lower() if old.islower() else sw[0] + sw[1:].lower()
+
+
+def line_prepositions(text, pos, verse, vwords, site):
+    """For a verse that does not match the site as a whole: each line of 3+ words that is, word for word, a stretch
+    of the site song except for В/ВЪВ or С/СЪС (the same wherever it occurs there)."""
+    W = [site.stream[s:e] for s, e, _ in site.words]
+    V = [verse[s:e] for s, e in vwords]
+    line_of = [text.count('\n', 0, pos[s]) for s, _ in vwords]
+    edits = []
+    for ln in sorted(set(line_of)):
+        idx = [i for i, l in enumerate(line_of) if l == ln]
+        if len(idx) < 3:
+            continue
+        lw = [V[i] for i in idx]
+        hits = set()
+        for i in range(len(W) - len(lw) + 1):
+            diff = [k for k in range(len(lw)) if W[i + k] != lw[k]]
+            if diff and all((W[i + k], lw[k]) in PREPOSITIONS for k in diff):
+                hits.add(tuple((k, W[i + k]) for k in diff))
+        if len(hits) != 1:
+            continue
+        for k, sw in hits.pop():
+            s, e = vwords[idx[k]]
+            p0, p1 = pos[s], pos[e - 1] + 1
+            if any(c in text[p0:p1] for c in '[]{}'):
+                continue
+            nxt = V[idx[k] + 1] if idx[k] + 1 < len(V) else ''
+            edits.append((p0, p1, case_like(text, p0, p1, sw), text[p0:p1], nxt))
+    return apply_edits(text, edits)
 
 
 def chord_verse(text, candidates, title_keys):
@@ -462,6 +552,8 @@ def main():
     ap.add_argument('--retitle', nargs='*', default=[], help='SONG_ID=TITLE: give this song a new title')
     ap.add_argument('--remove', nargs='*', default=[], type=int,
                     help='SONG_ID: remove this song (a duplicate); its row and links are saved next to the report')
+    ap.add_argument('--prepositions', action='store_true',
+                    help='Песни 1-240: В/ВЪВ and С/СЪС as on the site (the handwritten sheets), before the chords')
     ap.add_argument('--no-chords', action='store_true')
     ap.add_argument('--no-songbook', action='store_true')
     ap.add_argument('--no-rename', action='store_true')
@@ -473,7 +565,7 @@ def main():
     con.row_factory = sqlite3.Row
     before = {r['id']: dict(r) for r in con.execute('select * from songs')}
     report = {'chords': [], 'skipped': [], 'imported': [], 'songbook': [], 'renamed': [], 'retitled': [], 'removed': [],
-              'pesnarka': [], 'english': [], 'yellow': [], 'themes': [], 'notes': []}
+              'pesnarka': [], 'english': [], 'yellow': [], 'themes': [], 'prepositions': [], 'notes': []}
 
     site = [SiteSong(d) for d in json.load(open(a.site, encoding='utf-8'))]
     by_book = {}
@@ -497,10 +589,29 @@ def main():
                 cands.insert(0, s)
         matches[sid] = (cands, ranked[:3], sh)
 
+    # 0. Prepositions: В/ВЪВ, С/СЪС as on the handwritten sheets (Песни 1-240).
+    lyrics_now = {}
+    if a.prepositions:
+        for sid, row in before.items():
+            sheets = [s for s in matches[sid][0] if s.book == 'pesni' and s.number <= 240]
+            if not sheets:
+                continue
+            verses, changed = olpdb.parse_lyrics(row['lyrics']), []
+            for i, (vtype, label, text) in enumerate(verses):
+                new, edits = prepositions(text, sheets[0])
+                if edits:
+                    verses[i] = (vtype, label, new)
+                    changed += [f'{vtype}{label} {o} {nx} → {n} {nx}' for o, n, nx in edits]
+            if changed:
+                lyrics_now[sid] = olpdb.build_lyrics(verses)
+                con.execute('update songs set lyrics=?, search_lyrics=?, last_modified=? where id=?',
+                            (lyrics_now[sid], olpdb.search_lyrics(verses), now(), sid))
+                report['prepositions'].append(f'{sid} {row["title"]} (Песни {sheets[0].number}): ' + '; '.join(changed))
+
     # 1. Chords.
     if not a.no_chords:
         for sid, row in before.items():
-            verses = olpdb.parse_lyrics(row['lyrics'])
+            verses = olpdb.parse_lyrics(lyrics_now.get(sid, row['lyrics']))
             if any(olpdb.CHORD_IN_TEXT.search(t) for _, _, t in verses):
                 report['notes'].append(f'{sid} {row["title"]}: already has chords, left alone')
                 continue
@@ -706,6 +817,13 @@ def verify(con, before, report):
     yellowed = {int(x.split()[0]) for x in report['yellow']}
     removed = {int(x.split()[0]) for x in report['removed']}
     themed = {int(x.split()[0]) for x in report['themes']}
+    prepped = {int(x.split()[0]) for x in report['prepositions']}
+
+    def only_prepositions(o, n):
+        a, b = re.split(r'([^\W\d_]+)', o), re.split(r'([^\W\d_]+)', n)
+        return len(a) == len(b) and all(x == y if i % 2 == 0 else x == y or (
+            x.upper().translate(LOOKALIKE), y.upper().translate(LOOKALIKE)) in PREPOSITIONS
+            for i, (x, y) in enumerate(zip(a, b)))
     for sid, old in before.items():
         new = after.get(sid)
         if sid in removed:
@@ -727,10 +845,14 @@ def verify(con, before, report):
                 if re.sub(r'\{y\}[^{}]*?\{/y\}', '', n).count('y}'):
                     problems.append(f'{sid}: {{y}} tags do not pair up')
                 o, n = re.sub(r'\{/?y\}', '', o), re.sub(r'\{/?y\}', '', n)
-            if olpdb.strip_chords(n) != olpdb.strip_chords(o):
-                problems.append(f'{sid}: text changed beyond chords')
+            if olpdb.strip_chords(n) != olpdb.strip_chords(o) and not (
+                    sid in prepped and only_prepositions(olpdb.strip_chords(o), olpdb.strip_chords(n))):
+                problems.append(f'{sid}: text changed beyond chords' + (' and prepositions' if sid in prepped else ''))
+        if sid in prepped and new['search_lyrics'] != olpdb.search_lyrics(nv):
+            problems.append(f'{sid}: search_lyrics not updated')
         for col in ('verse_order', 'theme_name', 'copyright', 'comments', 'ccli_number', 'search_lyrics', 'create_date', 'temporary'):
-            if old[col] != new[col] and not (col == 'theme_name' and sid in themed):
+            if old[col] != new[col] and not (col == 'theme_name' and sid in themed) and not (
+                    col == 'search_lyrics' and sid in prepped):
                 problems.append(f'{sid}: {col} changed')
         if sid not in renamed:
             for col in ('title', 'alternate_title', 'search_title'):
@@ -750,6 +872,7 @@ def write_report(path, r, problems):
                           ('renamed', 'Renamed to the Песнарка number'), ('pesnarka', 'Песнарка songbook entries'),
                           ('retitled', 'Retitled'), ('english', 'Английски текст songbook'),
                           ('yellow', 'English lines put in yellow'), ('themes', 'Themes'),
+                          ('prepositions', 'В/ВЪВ, С/СЪС as on the handwritten sheets'),
                           ('removed', 'Removed (saved in the -removed.json next to this report)'), ('skipped', 'Verses without chords (check by hand)'),
                           ('notes', 'Notes')):
             f.write(f'## {head} ({len(r[key])})\n\n' + ''.join(f'- {x}\n' for x in r[key]) + '\n')

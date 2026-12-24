@@ -27,9 +27,8 @@ and the remote's chords view; "Display chords in the main view" is off, so the p
       have chords are left alone, including the ones filled by the last build. Done 2026-12-23 for the chords from the
       handwritten scans (56 songs got more chords; command in `outputs/2026-12-20_openlp-update/README.md`), and again
       with chords placed word by word where OpenLP's words differ a little (75 songs, +459 chords).
-- [ ] Suggestion, not applied: the handwritten sheets often have ВЪВ/СЪС where OpenLP has В/С. OpenLP follows the
-      standard rule (ВЪВ before В/Ф, СЪС before С/З) everywhere; the sheets' long forms elsewhere only fit the rhythm,
-      so OpenLP's text is left as it is. List: `outputs/2026-12-23_scan-vs-openlp/vav-sas-suggestion.md`.
+- [x] В/ВЪВ, С/СЪС in OpenLP as on the handwritten sheets (what is sung; the long forms are allowed in verse for the
+      metre): `update_db.py --prepositions`, done 2026-12-24 (87 words). Keep the option in every rebuild.
 
 ## Numbering
 
