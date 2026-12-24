@@ -12,10 +12,17 @@ covered (a repeated chorus), in which case they get the same chords.
     scripts/import_pdf_chords.py 119          # report what would change
     scripts/import_pdf_chords.py --write 119  # rewrite songs/119-*.cho
     scripts/import_pdf_chords.py --all        # report for every song with an original PDF
+    scripts/import_pdf_chords.py --only-missing --write 203   # fill only lines that have no chords yet
+
+The old sheets write sharp minors as "Fm#" (F#m) and glue chords together ("EmFm#"); both are read. A row with no
+Cyrillic is a chord row; a part of it that is still not a chord is reported ("unreadable") and left out, unless
+scripts/pdf_chord_fixes.json says what it is: {"203": {"Fm#C": "F#m C"}} (a space splits it into chords placed
+from their own glyphs; "-" drops it).
 
 Needs pdfplumber (pip install pdfplumber).
 """
 import argparse
+import json
 import difflib
 import re
 import sys
@@ -61,6 +68,22 @@ def rows_of(page, min_size=13):
 CHORD_PART = re.compile(r"[A-H](?:#|b)?(?:maj|min|dim|aug|sus|add|m|M)?\d*(?:sus\d*|add\d*|maj\d*)?(?:/[A-H](?:#|b)?)?")
 
 
+FIXES = ROOT / "scripts" / "pdf_chord_fixes.json"
+LOOSE_PART = re.compile(r"\(?" + CHORD_PART.pattern + r"\)?")
+CYRILLIC = re.compile(r"[А-Яа-яЁё]")
+unreadable = []  # (song, raw text, chord row text) of the last pdf_chords call
+fixes = {}       # raw text -> replacement, for the song being read
+
+
+def normalise(run):
+    """The glyphs of a run with the old sheets' "Xm#" (X#m) put in the usual order."""
+    run = [dict(c) for c in run]
+    for i in range(len(run) - 1):
+        if run[i]["text"] == "m" and run[i + 1]["text"] == "#" and i and re.match(r"[A-H]", run[i - 1]["text"]):
+            run[i]["text"], run[i + 1]["text"] = "#", "m"
+    return run
+
+
 def runs(row):
     """Runs of touching non-space glyphs: lists of glyphs."""
     out, current = [], []
@@ -80,30 +103,81 @@ def runs(row):
 
 
 def split_chords(run):
-    """[(chord, x0)] for a glyph run, splitting glued chords such as "G4G"; None if not chords."""
+    """[(chord, x0)] for a glyph run, splitting glued chords such as "G4G"; None if not chords.
+    A run that is one sequence on a syllable ("E-Esus4-E", "G4-3", "C,D", "(Am)", "D(D4)") stays one chord."""
+    run = normalise(run)
     text = "".join(c["text"] for c in run)
     parts, pos = [], 0
     for m in CHORD_PART.finditer(text):
         if m.start() != pos or not m.group():
-            return None
+            break
         parts.append((m.group(), run[m.start()]["x0"]))
         pos = m.end()
-    return parts if parts and pos == len(text) else None
+    if parts and pos == len(text):
+        return parts
+    seq = text.replace(",", "/")
+    if re.fullmatch(r"(?:" + LOOSE_PART.pattern + r")(?:[-/]?(?:" + LOOSE_PART.pattern + r"|\d+))*", seq) \
+            and seq.count("(") == seq.count(")"):
+        return [(seq, run[0]["x0"])]
+    return None
 
 
-def tokens(row):
-    """Chords of a chord row as (chord, x0), or None when the row is not all chords."""
+def tokens(row, bad=None):
+    """Chords of a chord row as (chord, x0), or None when the row is not all chords. With `bad` (a list), a row
+    without Cyrillic is a chord row: the runs that are not chords (and have no fix) go into `bad` and are left out."""
     out = []
     for run in runs(row):
+        raw = "".join(c["text"] for c in run)
+        if raw in fixes:
+            fix = fixes[raw]
+            if fix == "-":
+                continue
+            if " " not in fix:
+                out.append((fix, run[0]["x0"]))
+                continue
+            # "Fm#C" -> "F#m C": each chord at the glyph it starts on.
+            glyphs, k = normalise(run), 0
+            text = "".join(c["text"] for c in glyphs)
+            for part in fix.split():
+                k = max(text.find(part[0], k), k)
+                out.append((part, glyphs[min(k, len(glyphs) - 1)]["x0"]))
+                k += 1
+            continue
+        if raw in ("-", "–", ","):
+            continue  # "D - Em", "G,  C": separators between chords
+        if raw == "m" and out and re.fullmatch(r"[A-H][#b]?", out[-1][0]):
+            out[-1] = (out[-1][0] + "m", out[-1][1])  # "G m": the "m" set apart from its chord
+            continue
         parts = split_chords(run)
+        if parts is None and raw.strip(",") != raw and raw.strip(","):
+            parts = split_chords([c for c in run if c["text"] != ","])  # "G," "A2,"
         if parts is None:
-            return None
+            if bad is None:
+                return None
+            bad.append(raw)
+            continue
         out.extend(parts)
     return out
 
 
 def is_chord_row(row):
     return bool(tokens(row))
+
+
+def chord_row(row):
+    """Tokens of a chord row (see tokens()), or None for a lyric row."""
+    t = tokens(row)
+    if t:
+        return t
+    text = "".join(c["text"] for c in row).strip()
+    if not text or CYRILLIC.search(text) or not re.search(r"[A-H]", text) or re.fullmatch(r"\d+\.?", text):
+        return None
+    bad = []
+    t = tokens(row, bad)
+    if len(t) < len(bad):
+        return None  # mostly not chords: an English line, a label, a credit
+    unreadable.extend((raw, text) for raw in bad)
+    return t
 
 
 def pdf_chords(source, verse_numbers=False, min_size=13, keep_order=False):
@@ -125,8 +199,9 @@ def pdf_chords(source, verse_numbers=False, min_size=13, keep_order=False):
     for page in source:
         pending = None
         for _, row in rows_of(page, min_size):
-            if is_chord_row(row):
-                pending = tokens(row)
+            chords = chord_row(row)
+            if chords is not None:
+                pending = chords or None
                 continue
             text = "".join(c["text"] for c in row).strip()
             if verse_numbers and not text:
@@ -271,9 +346,14 @@ def original_pdf(number, slug):
     return (exact or pdfs or [None])[0] if len(exact) == 1 or len(pdfs) == 1 else None
 
 
-def process(cho_path, write, pdf=None, pages=None, note=None, min_size=13, keep_order=False):
+def process(cho_path, write, pdf=None, pages=None, note=None, min_size=13, keep_order=False, only_missing=False):
     """Places the chords of the song's original PDF (or of `pages`, crops of a
-    larger PDF) into its .cho file; `note` is the editor note written above it."""
+    larger PDF) into its .cho file; `note` is the editor note written above it.
+    With `only_missing`, only lines that have no chords yet are written."""
+    global fixes
+    all_fixes = json.loads(FIXES.read_text()) if FIXES.exists() else {}
+    fixes = all_fixes.get(str(song_number(cho_path)), {})
+    unreadable.clear()
     if pages is None:
         pdf = pdf or original_pdf(song_number(cho_path), cho_path.stem[4:])
         if not pdf:
@@ -324,14 +404,14 @@ def process(cho_path, write, pdf=None, pages=None, note=None, min_size=13, keep_
         n, plain, _ = lines[li]
         new = rebuild(plain, sorted(inserts.get(li, []), key=lambda ins: ins[0]))
         new_by_text.setdefault(re.sub(r"\s+", " ", plain.strip()), new)
-        if new != src[n]:
+        if new != src[n] and not (only_missing and CHORD_IN_CHO.search(src[n])):
             changes.append((n, src[n], new))
             src[n] = new
     for li, (n, plain, _) in enumerate(lines):
         if li in covered_lines:
             continue
         twin = new_by_text.get(re.sub(r"\s+", " ", plain.strip()))
-        if twin and twin != src[n]:
+        if twin and twin != src[n] and not (only_missing and CHORD_IN_CHO.search(src[n])):
             changes.append((n, src[n], twin))
             src[n] = twin
 
@@ -342,7 +422,8 @@ def process(cho_path, write, pdf=None, pages=None, note=None, min_size=13, keep_
             new_text = note + "\n" + new_text
         cho_path.write_text(new_text)
     uncovered = [lines[li][1] for li in range(len(lines)) if li not in covered_lines]
-    return {"pdf": pdf.name if pdf else None, "chords": len(anchors), "lost": lost, "changes": changes, "uncovered": uncovered}
+    return {"pdf": pdf.name if pdf else None, "chords": len(anchors), "lost": lost, "changes": changes, "uncovered": uncovered,
+            "unreadable": list(unreadable)}
 
 
 def main():
@@ -353,6 +434,7 @@ def main():
     parser.add_argument("--skip", type=int, nargs="*", default=[], help="song numbers to leave alone")
     parser.add_argument("-v", "--verbose", action="store_true")
     parser.add_argument("--lost", action="store_true", help="list PDF lines whose chords found no place")
+    parser.add_argument("--only-missing", action="store_true", help="change only lines that have no chords yet")
     args = parser.parse_args()
     files = sorted(SONGS.glob("*.cho"))
     if not args.all:
@@ -360,12 +442,15 @@ def main():
     for f in files:
         if song_number(f) in args.skip:
             continue
-        result = process(f, args.write)
+        result = process(f, args.write, only_missing=args.only_missing)
         if not result:
             continue
         print(f"{song_number(f)}: {len(result['changes'])} lines changed, {result['chords']} chords in {result['pdf']}"
               + (f", {len(result['lost'])} not placed" if result["lost"] else "")
-              + (f", {len(result['uncovered'])} lines not in the PDF" if result["uncovered"] else ""))
+              + (f", {len(result['uncovered'])} lines not in the PDF" if result["uncovered"] else "")
+              + (f", {len(result['unreadable'])} unreadable" if result["unreadable"] else ""))
+        for raw, row in result["unreadable"]:
+            print(f"    unreadable: {raw!r} in chord row {row!r}")
         if args.verbose or args.lost:
             for line in dict.fromkeys(l for _, l in result["lost"]):
                 print(f"    not in the song: {line}  {[c for c, l in result['lost'] if l == line]}")

@@ -3,7 +3,7 @@
 Updated 2026-11-01. Sources tried: chord PDFs in `static/chords`, spodelenohvalenie.com,
 the "Света Троица" songbook (2016), and web searches for the originals. A `?` marks an unconfirmed guess at the original.
 
-## No chords yet (40)
+## No chords yet (59)
 
 - [ ] 29. ТАМ, КЪДЕТО БОЖИЙ ДУХ Е: не е "Where the Spirit of the Lord Is" (Tomlin); оригиналът не е известен
 - [ ] 35. АЗ ЩЕ ВЛЯЗА В ПОРТИТЕ ТИ: "He Has Made Me Glad / I Will Enter His Gates"?
@@ -45,3 +45,22 @@ the "Света Троица" songbook (2016), and web searches for the original
 - [ ] 224. ГОСПОДИ, ВСЕМОГЪЩ СИ
 - [ ] 228. ЛЮБОВТА НА БОГА ЧАКА
 - [ ] 229. ДНЕС ПЕЯ ИЗПОВЕД
+- [ ] 240. ОБИЧАМ ТЕ ИСУСЕ
+- [ ] 241. ЕМАНУИЛ
+- [ ] 242. ЗАВИНАГИ ПРОСЛАВЕН: "Forever" (Kari Jobe)
+- [ ] 243. ГРОБЪТ СТАВА ГРАДИНА: "Graves Into Gardens" (Elevation Worship)
+- [ ] 244. ИМЕТО ИСУС АЗ ИЗГОВАРЯМ: "I Speak Jesus" (Charity Gayle)
+- [ ] 246. НЯМА НИКОЙ КАТО ТЕБ
+- [ ] 247. КОЙТО ЖИВЕЕ ПОД ПОКРИВА
+- [ ] 249. КАПИТАН Е НА ВОЙСКАТА
+- [ ] 252. ЧЕСТИТ РОЖДЕН ДЕН
+- [ ] 253. ИСУСЕ, ЩЕ ТЕ ОБИЧАМ
+- [ ] 254. АЛЕЛУЯ
+- [ ] 255. БОГ НА АВРААМ
+- [ ] 256. ЗА ЛЮБОВТА ТИ
+- [ ] 257. МОЙ ГОСПОД, СПАСИТЕЛ
+- [ ] 258. ПЪТ ПРАВИШ
+- [ ] 259. СЛАВА НА ТВОРЕЦА
+- [ ] 260. ТВОЯТ МОЩЕН ГЛАС
+- [ ] 261. ТИ СИ КАНАРА
+- [ ] 262. ЯХВЕ, РАФА, ЕЛОХИМ
